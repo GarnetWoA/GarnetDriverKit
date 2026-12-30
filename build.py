@@ -14,7 +14,8 @@ import tempfile
 import urllib.request
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
+INTEGRATED = HERE.parent.name == "tools"
+ROOT = HERE.parents[1] if INTEGRATED else HERE.parent / "GarnetWoA"
 SOURCES = json.loads((HERE / "sources.json").read_text())
 RECIPES = json.loads((HERE / "recipes.json").read_text())
 
@@ -423,9 +424,9 @@ def build_amssstats(out_root=None):
         shutil.copyfile(Path(tmp) / "amssstats.sys", out / "amssstats.sys")
 
 
-OWN = {  # own drivers, built from repo source (need the KMDF toolchain): SYS, INF
-    "minipep": ("minipep/minipep-unsigned.sys", "minipep/minipep.inf"),
-    "ft3683touch": ("ft3683touch/Ft3683Touch-unsigned.sys", "ft3683touch/src/Ft3683Touch.inf"),
+OWN = {  # sibling checkout, SYS, INF
+    "minipep": ("GarnetPower", "minipep-unsigned.sys", "minipep.inf"),
+    "ft3683touch": ("FT3683Touch", "Ft3683Touch-unsigned.sys", "src/Ft3683Touch.inf"),
 }
 
 
@@ -433,11 +434,13 @@ def build_own(package, out_root=None):
     out = (out_root or HERE / "out") / package
     out.mkdir(parents=True, exist_ok=True)
     env = {k: v for k, v in os.environ.items() if k not in ("SIGN_PFX", "FT_DIAG")}
-    run = subprocess.run(["sh", str(ROOT / "drivers" / package / "build.sh")],
+    sibling, sys_name, inf_name = OWN[package]
+    source = ROOT / "drivers" / package if INTEGRATED else HERE.parent / sibling
+    run = subprocess.run(["sh", str(source / "build.sh")],
                          capture_output=True, text=True, env=env)
     if run.returncode:
         raise ValueError(f"{package} build failed:\n" + run.stderr[-2000:])
-    sys_file, inf = (ROOT / "drivers" / f for f in OWN[package])
+    sys_file, inf = source / sys_name, source / inf_name
     shutil.copyfile(sys_file, out / sys_file.name.replace("-unsigned", ""))
     shutil.copyfile(inf, out / inf.name)
 
